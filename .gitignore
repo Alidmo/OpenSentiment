@@ -1,0 +1,83 @@
+# ── Build output ─────────────────────────────────────────────────────────────
+target/
+!.mvn/wrapper/maven-wrapper.jar
+!**/src/main/**/target/
+!**/src/test/**/target/
+
+# ── Embedded / local Maven ────────────────────────────────────────────────────
+# Excluded because Maven is expected to be on the developer's PATH or
+# supplied via the project's own .mvn/wrapper — not bundled in the repo.
+.maven/
+
+# ── IntelliJ IDEA ─────────────────────────────────────────────────────────────
+.idea/
+*.iml
+*.iws
+out/
+.idea_modules/
+
+# ── Eclipse ───────────────────────────────────────────────────────────────────
+.classpath
+.project
+.settings/
+bin/
+
+# ── VS Code ───────────────────────────────────────────────────────────────────
+.vscode/
+
+# ── NetBeans ──────────────────────────────────────────────────────────────────
+/nbproject/private/
+/nbbuild/
+/dist/
+/nbdist/
+/.nb-gradle/
+
+# ── Java / Spring ─────────────────────────────────────────────────────────────
+*.class
+*.jar
+*.war
+*.ear
+*.nar
+hs_err_pid*
+replay_pid*
+
+# ── Logs ──────────────────────────────────────────────────────────────────────
+*.log
+logs/
+spring.log
+
+# ── Local config overrides ────────────────────────────────────────────────────
+# Developers may keep a local profile with real credentials — never commit these.
+application-local.yml
+application-local.yaml
+application-local.properties
+
+# ── macOS ─────────────────────────────────────────────────────────────────────
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+.Spotlight-V100
+.Trashes
+
+# ── Windows ───────────────────────────────────────────────────────────────────
+Thumbs.db
+Thumbs.db:encryptable
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# ── Linux ─────────────────────────────────────────────────────────────────────
+*~
+.fuse_hidden*
+.Trash-*
+.nfs*
+
+# ── Docker ────────────────────────────────────────────────────────────────────
+# Volume data written by docker compose — never source-controlled.
+redpanda-data/
+es-data/
+ollama-data/
+
+# ── Testcontainers ────────────────────────────────────────────────────────────
+.testcontainers.properties

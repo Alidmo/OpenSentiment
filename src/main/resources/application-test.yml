@@ -1,0 +1,33 @@
+# ── Test profile ────────────────────────────────────────────────────────────────
+# Applied automatically by @ActiveProfiles("test") in integration tests.
+# Testcontainers overrides bootstrap-servers and elasticsearch.uris at runtime
+# via @DynamicPropertySource — these values act as safe defaults only.
+
+spring:
+  kafka:
+    bootstrap-servers: localhost:9999  # overridden by Testcontainers
+    consumer:
+      auto-offset-reset: earliest
+    topics:
+      raw-reviews: raw-reviews
+      dlq: raw-reviews-dlq
+  elasticsearch:
+    uris: http://localhost:9999         # overridden by Testcontainers
+  ai:
+    ollama:
+      base-url: http://localhost:9999   # overridden by WireMock
+      chat:
+        model: phi3
+
+resilience4j:
+  timelimiter:
+    instances:
+      llm-circuit-breaker:
+        # Shorter deadline in tests so timeout tests complete quickly
+        timeout-duration: 2s
+  circuitbreaker:
+    instances:
+      llm-circuit-breaker:
+        sliding-window-size: 5
+        minimum-number-of-calls: 3
+        wait-duration-in-open-state: 5s

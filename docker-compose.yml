@@ -1,0 +1,135 @@
+version: "3.9"
+
+# ==============================================================================
+# ReviewSentinel – Local Development Infrastructure
+#
+# Services:
+#   redpanda   – Kafka-compatible broker (KRaft, no ZooKeeper)
+#   redpanda-console – Redpanda Console UI (optional, handy for debugging)
+#   elasticsearch – Single-node ES cluster (security disabled for local dev)
+#   ollama     – Local LLM runtime; pull a model after first start:
+#                  docker exec -it ollama ollama pull phi3
+# ==============================================================================
+
+networks:
+  sentinel-net:
+    driver: bridge
+
+volumes:
+  redpanda-data:
+  es-data:
+  ollama-data:
+
+services:
+
+  # ── Redpanda (Kafka-compatible, KRaft) ──────────────────────────────────────
+  redpanda:
+    image: redpandadata/redpanda:v24.3.1
+    container_name: redpanda
+    networks: [sentinel-net]
+    command:
+      - redpanda
+      - start
+      - --kafka-addr internal://0.0.0.0:9092,external://0.0.0.0:19092
+      - --advertise-kafka-addr internal://redpanda:9092,external://localhost:19092
+      - --pandaproxy-addr internal://0.0.0.0:8082,external://0.0.0.0:18082
+      - --advertise-pandaproxy-addr internal://redpanda:8082,external://localhost:18082
+      - --schema-registry-addr internal://0.0.0.0:8081,external://0.0.0.0:18081
+      - --rpc-addr redpanda:33145
+      - --advertise-rpc-addr redpanda:33145
+      - --smp 1
+      - --memory 512M
+      - --mode dev-container
+      - --default-log-level=warn
+    ports:
+      - "19092:19092"   # Kafka external listener  → app uses localhost:19092
+      - "18082:18082"   # Pandaproxy REST
+      - "18081:18081"   # Schema Registry
+      - "9644:9644"     # Admin API
+    volumes:
+      - redpanda-data:/var/lib/redpanda/data
+    healthcheck:
+      test: ["CMD-SHELL", "rpk cluster health | grep -E 'Healthy:.+true' || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  redpanda-console:
+    image: redpandadata/console:v2.7.2
+    container_name: redpanda-console
+    networks: [sentinel-net]
+    depends_on:
+      redpanda:
+        condition: service_healthy
+    environment:
+      CONFIG_FILEPATH: /tmp/config.yml
+    volumes:
+      - ./infra/redpanda-console-config.yml:/tmp/config.yml:ro
+    ports:
+      - "8080:8080"
+
+  # ── Elasticsearch (single-node, security off for local dev) ─────────────────
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.17.0
+    container_name: elasticsearch
+    networks: [sentinel-net]
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - xpack.security.http.ssl.enabled=false
+      - ES_JAVA_OPTS=-Xms512m -Xmx512m
+    ports:
+      - "9200:9200"
+    volumes:
+      - es-data:/usr/share/elasticsearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=5s || exit 1"]
+      interval: 20s
+      timeout: 10s
+      retries: 6
+
+  # ── Ollama (local LLM runtime) ───────────────────────────────────────────────
+  # After first docker compose up, run:
+  #   docker exec -it ollama ollama pull phi3
+  # For GPU support add:
+  #   deploy:
+  #     resources:
+  #       reservations:
+  #         devices:
+  #           - driver: nvidia
+  #             count: 1
+  #             capabilities: [gpu]
+  ollama:
+    image: ollama/ollama:0.5.4
+    container_name: ollama
+    networks: [sentinel-net]
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama-data:/root/.ollama
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:11434/api/tags || exit 1"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+
+  # ── ReviewSentinel App (optional; use mvn spring-boot:run locally instead) ──
+  # Uncomment when you want a fully containerized run:
+  #
+  # app:
+  #   build: .
+  #   container_name: review-sentinel
+  #   networks: [sentinel-net]
+  #   depends_on:
+  #     redpanda:
+  #       condition: service_healthy
+  #     elasticsearch:
+  #       condition: service_healthy
+  #     ollama:
+  #       condition: service_healthy
+  #   environment:
+  #     SPRING_KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
+  #     SPRING_ELASTICSEARCH_URIS: http://elasticsearch:9200
+  #     SPRING_AI_OLLAMA_BASE_URL: http://ollama:11434
+  #   ports:
+  #     - "8081:8081"

@@ -1,0 +1,87 @@
+spring:
+  application:
+    name: review-sentinel
+
+  # ── Virtual Threads (Java 21) ────────────────────────────────────────────────
+  # Replaces the default Tomcat thread pool and @Async executor with
+  # VirtualThreadTaskExecutor. Blocking LLM HTTP calls will park the virtual
+  # thread, freeing platform threads for other work — critical when hundreds
+  # of concurrent LLM requests are in-flight.
+  threads:
+    virtual:
+      enabled: true
+
+  # ── Kafka ────────────────────────────────────────────────────────────────────
+  kafka:
+    bootstrap-servers: localhost:19092
+    consumer:
+      group-id: review-sentinel-group
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+      properties:
+        spring.json.trusted.packages: "com.reviewsentinel.domain"
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+    topics:
+      raw-reviews: raw-reviews
+      dlq: raw-reviews-dlq
+
+  # ── Elasticsearch ────────────────────────────────────────────────────────────
+  elasticsearch:
+    uris: http://localhost:9200
+
+  # ── Spring AI – Ollama ───────────────────────────────────────────────────────
+  ai:
+    ollama:
+      base-url: http://localhost:11434
+      chat:
+        model: phi3
+        options:
+          temperature: 0.0   # Deterministic output — critical for JSON parsing
+          num-predict: 256   # Keep responses short; we only need a JSON snippet
+
+# ── Resilience4j ────────────────────────────────────────────────────────────────
+resilience4j:
+  circuitbreaker:
+    instances:
+      llm-circuit-breaker:
+        # Open the breaker when ≥ 50 % of the last 10 calls fail/timeout
+        failure-rate-threshold: 50
+        slow-call-rate-threshold: 80
+        slow-call-duration-threshold: 8s
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        # Stay open for 30 s, then allow 3 trial calls (HALF_OPEN)
+        wait-duration-in-open-state: 30s
+        permitted-number-of-calls-in-half-open-state: 3
+        automatic-transition-from-open-to-half-open-enabled: true
+        # Record both exceptions AND slow calls as failures
+        record-exceptions:
+          - java.lang.Exception
+
+  timelimiter:
+    instances:
+      llm-circuit-breaker:
+        # Hard deadline on every LLM call — Ollama can be slow on CPU
+        timeout-duration: 10s
+        cancel-running-future: true
+
+# ── Actuator ────────────────────────────────────────────────────────────────────
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,circuitbreakers,circuitbreakerevents
+  endpoint:
+    health:
+      show-details: always
+  health:
+    circuitbreakers:
+      enabled: true
+
+# ── Server ───────────────────────────────────────────────────────────────────────
+server:
+  port: 8081
